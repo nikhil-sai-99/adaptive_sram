@@ -1,0 +1,102 @@
+* 45nm-Style 6T SRAM AWAC: WL Sweep + Automatic Power & Delay Extraction
+* Open in LTspice (File > Open > All Files), click Run, then press Ctrl+L (View > SPICE Error Log)!
+
+.param VWL=0.62
+.step param VWL list 0.62 0.75 1.0
+
+* Separate supplies so LTspice measures Baseline vs. AWAC power cleanly
+Vdd_norm vdd_n 0 DC 1.0
+Vdd_awac vdd_a 0 DC 1.0
+
+* =========================================================================
+* 1) BASELINE 6T SRAM CELL (NO ASSIST)
+* =========================================================================
+M4_f q_fail  qb_fail vdd_n vdd_n PMOS45_SF W=120n L=45n
+M2_f qb_fail q_fail  vdd_n vdd_n PMOS45_SF W=120n L=45n
+M3_f q_fail  qb_fail 0     0     NMOS45_SF W=225n L=45n
+M1_f qb_fail q_fail  0     0     NMOS45_SF W=225n L=45n
+M5_f bll_f   wl      q_fail  0   NMOS45_SF W=110n L=45n
+M6_f blr_f   wl      qb_fail 0   NMOS45_SF W=110n L=45n
+
+Cbll_f bll_f 0 50f
+Cblr_f blr_f 0 50f
+
+Rdrv_lf bll_f bll_drv_in 200
+Rdrv_rf blr_f blr_drv_in 40k
+
+* =========================================================================
+* 2) AWAC-ASSISTED 6T SRAM CELL (45nm ADAPTIVE WRITE-ASSIST)
+* =========================================================================
+M4_a q_awac  qb_awac vdd_a vdd_a PMOS45_SF W=120n L=45n
+M2_a qb_awac q_awac  vdd_a vdd_a PMOS45_SF W=120n L=45n
+M3_a q_awac  qb_awac 0     0     NMOS45_SF W=225n L=45n
+M1_a qb_awac q_awac  0     0     NMOS45_SF W=225n L=45n
+M5_a bll_a   wl      q_awac  0   NMOS45_SF W=110n L=45n
+M6_a blr_a   wl      qb_awac 0   NMOS45_SF W=110n L=45n
+
+Cbll_a bll_a 0 50f
+Cblr_a blr_a 0 50f
+
+* Write Driver
+Mwd_l bll_a drv_en bll_drv_in 0 NMOS45 W=500n L=45n
+Rdrv_ra blr_a blr_drv_in 40k
+
+* Write-Failure Detection (WFD)
+Mp_det1 det_n blr_a vdd_a vdd_a PMOS45 W=800n L=45n
+Mn_det1 det_n blr_a 0     0     NMOS45 W=45n  L=45n
+
+Mp_and1 ast_b wl    vdd_a vdd_a PMOS45 W=180n L=45n
+Mp_and2 ast_b det_n vdd_a vdd_a PMOS45 W=180n L=45n
+Mn_and1 ast_b wl    n_mid 0     NMOS45 W=220n L=45n
+Mn_and2 n_mid det_n 0     0     NMOS45 W=220n L=45n
+
+Mp_buf assist ast_b vdd_a vdd_a PMOS45 W=400n L=45n
+Mn_buf assist ast_b 0     0     NMOS45 W=200n L=45n
+
+Mp_den drv_en assist vdd_a vdd_a PMOS45 W=200n L=45n
+Mn_den drv_en assist 0     0     NMOS45 W=100n L=45n
+
+* Write-Assist Generation (WAGC: Negative Bitline)
+Mp_nb1 ast_d    assist vdd_a vdd_a PMOS45 W=200n L=45n
+Mn_nb1 ast_d    assist 0     0     NMOS45 W=100n L=45n
+Mp_nb2 ast_d2   ast_d  vdd_a vdd_a PMOS45 W=200n L=45n
+Mn_nb2 ast_d2   ast_d  0     0     NMOS45 W=100n L=45n
+Mp_nb3 assist_b ast_d2 vdd_a vdd_a PMOS45 W=600n L=45n
+Mn_nb3 assist_b ast_d2 0     0     NMOS45 W=300n L=45n
+
+Cnbl assist_b bll_a 120f
+
+* =========================================================================
+* 3) CONTROL SIGNALS
+* =========================================================================
+Vwl wl 0 PWL(
++ 0n    0
++ 2.0n  0   2.2n  {VWL}   10.0n {VWL}   10.2n 0
++ 15n   0)
+
+Vbll_drv bll_drv_in 0 DC 0.0
+Vblr_drv blr_drv_in 0 DC 1.0
+
+.ic V(q_fail)=1.0 V(qb_fail)=0.0 V(q_awac)=1.0 V(qb_awac)=0.0 V(bll_a)=0.0 V(blr_a)=1.0
+
+* =========================================================================
+* 4) 45nm-STYLE MOSFET MODELS
+* =========================================================================
+.model NMOS45    NMOS (LEVEL=1 VTO=0.28 KP=280u LAMBDA=0.06)
+.model PMOS45    PMOS (LEVEL=1 VTO=-0.28 KP=120u LAMBDA=0.06)
+.model NMOS45_SF NMOS (LEVEL=1 VTO=0.36 KP=180u LAMBDA=0.06)
+.model PMOS45_SF PMOS (LEVEL=1 VTO=-0.20 KP=190u LAMBDA=0.06)
+
+.tran 0 15n 0 10p
+
+* =========================================================================
+* 5) AUTOMATIC MEASUREMENTS (Press Ctrl+L after Run to view!)
+* =========================================================================
+.meas TRAN write_delay_awac TRIG V(wl) VAL=0.31 RISE=1 TARG V(q_awac) VAL=0.5 FALL=1
+.meas TRAN v_bll_min        MIN V(bll_a) FROM 2n TO 10n
+.meas TRAN assist_peak      MAX V(assist) FROM 2n TO 10n
+.meas TRAN pwr_norm_avg     AVG (-V(vdd_n)*I(Vdd_norm)) FROM 2n TO 10n
+.meas TRAN pwr_awac_avg     AVG (-V(vdd_a)*I(Vdd_awac)) FROM 2n TO 10n
+
+.backanno
+.end

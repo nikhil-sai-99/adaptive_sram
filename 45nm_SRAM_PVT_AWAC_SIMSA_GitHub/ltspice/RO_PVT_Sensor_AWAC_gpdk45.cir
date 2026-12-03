@@ -1,0 +1,141 @@
+* 45nm-Style Digital Ring Oscillator (RO) PVT Corner Sensor + Gated AWAC 6T SRAM
+* Bridges "PVT-Aware Write-Assist" proposal with AWAC!
+* Sweeps all 4 corners:
+*   CORNER=0 -> FF (Fast-Fast: RO fastest -> PVT_SLOW=0 -> Assist Gated OFF)
+*   CORNER=1 -> TT (Typical:   RO medium  -> PVT_SLOW=0 -> Assist Gated OFF)
+*   CORNER=2 -> SF (Slow-Fast: RO slow    -> PVT_SLOW=1 -> AWAC Enabled)
+*   CORNER=3 -> SS (Slow-Slow: RO slowest -> PVT_SLOW=1 -> AWAC Enabled)
+
+.param CORNER=0
+.step param CORNER list 0 1 2 3
+
+Vdd vdd 0 DC 1.0
+
+* =========================================================================
+* 1) 5-STAGE 45nm RING OSCILLATOR (PVT CORNER SENSOR)
+* =========================================================================
+MP_ro1 ro2 ro1 vdd vdd PMOS_PVT W=180n L=45n
+MN_ro1 ro2 ro1 0   0   NMOS_PVT W=90n  L=45n
+C_ro1  ro2 0   8f
+
+MP_ro2 ro3 ro2 vdd vdd PMOS_PVT W=180n L=45n
+MN_ro2 ro3 ro2 0   0   NMOS_PVT W=90n  L=45n
+C_ro2  ro3 0   8f
+
+MP_ro3 ro4 ro3 vdd vdd PMOS_PVT W=180n L=45n
+MN_ro3 ro4 ro3 0   0   NMOS_PVT W=90n  L=45n
+C_ro3  ro4 0   8f
+
+MP_ro4 ro5 ro4 vdd vdd PMOS_PVT W=180n L=45n
+MN_ro4 ro5 ro4 0   0   NMOS_PVT W=90n  L=45n
+C_ro4  ro5 0   8f
+
+MP_ro5 ro1 ro5 vdd vdd PMOS_PVT W=180n L=45n
+MN_ro5 ro1 ro5 0   0   NMOS_PVT W=90n  L=45n
+C_ro5  ro1 0   8f
+
+* =========================================================================
+* 2) DIGITAL FREQUENCY-TO-CORNER CLASSIFIER (Outputs PVT_SLOW = 0V or 1V)
+* =========================================================================
+* Switched-capacitor frequency detector: higher RO freq -> higher V_freq
+C_pump ro1 n_rect 15f
+MN_rect1 0      n_rect 0      0 NMOS45 W=200n L=45n
+MN_rect2 v_freq n_rect n_rect 0 NMOS45 W=200n L=45n
+R_bleed  v_freq 0      22k
+C_filt   v_freq 0      120f
+
+* 2-stage CMOS comparator/buffer (trip ~ 0.48V -> PVT_SLOW = 1 when V_freq < 0.48V)
+MP_cmp1 cmp_n v_freq vdd vdd PMOS45 W=240n L=45n
+MN_cmp1 cmp_n v_freq 0   0   NMOS45 W=120n L=45n
+MP_cmp2 pvt_slow cmp_n vdd vdd PMOS45 W=240n L=45n
+MN_cmp2 pvt_slow cmp_n 0   0   NMOS45 W=120n L=45n
+
+* Note: cmp_n is HIGH when v_freq is LOW (slow corner)! So cmp_n = PVT_SLOW!
+* Let's label cmp_n as pvt_slow_flag cleanly via buffer:
+MP_flg1 flg_b cmp_n vdd vdd PMOS45 W=240n L=45n
+MN_flg1 flg_b cmp_n 0   0   NMOS45 W=120n L=45n
+MP_flg2 pvt_slow_out flg_b vdd vdd PMOS45 W=300n L=45n
+MN_flg2 pvt_slow_out flg_b 0   0   NMOS45 W=150n L=45n
+
+* =========================================================================
+* 3) 45nm 6T SRAM CELL + RO-GATED AWAC (Weak WL = 0.65V)
+* =========================================================================
+M4 q  qb vdd vdd PMOS_PVT W=120n L=45n
+M2 qb q  vdd vdd PMOS_PVT W=120n L=45n
+M3 q  qb 0   0   NMOS_PVT W=225n L=45n
+M1 qb q  0   0   NMOS_PVT W=225n L=45n
+M5 bll wl q  0   NMOS_PVT W=110n L=45n
+M6 blr wl qb 0   NMOS_PVT W=110n L=45n
+
+Cbll bll 0 50f
+Cblr blr 0 50f
+
+Mwd_l   bll drv_en bll_drv_in 0 NMOS45 W=500n L=45n
+Rdrv_ra blr blr_drv_in 40k
+
+* WFD + RO Corner Gate (3-input NAND: WL & det_n & pvt_slow_out)
+Mp_det1 det_n blr vdd vdd PMOS45 W=800n L=45n
+Mn_det1 det_n blr 0   0   NMOS45 W=45n  L=45n
+
+Mp_n1 ast_b wl           vdd vdd PMOS45 W=180n L=45n
+Mp_n2 ast_b det_n        vdd vdd PMOS45 W=180n L=45n
+Mp_n3 ast_b pvt_slow_out vdd vdd PMOS45 W=180n L=45n
+Mn_n1 ast_b wl           n1  0   NMOS45 W=250n L=45n
+Mn_n2 n1    det_n        n2  0   NMOS45 W=250n L=45n
+Mn_n3 n2    pvt_slow_out 0   0   NMOS45 W=250n L=45n
+
+Mp_buf assist ast_b vdd vdd PMOS45 W=400n L=45n
+Mn_buf assist ast_b 0   0   NMOS45 W=200n L=45n
+
+Mp_den drv_en assist vdd vdd PMOS45 W=200n L=45n
+Mn_den drv_en assist 0   0   NMOS45 W=100n L=45n
+
+* NBL Generator
+Mp_nb1 ast_d    assist vdd vdd PMOS45 W=200n L=45n
+Mn_nb1 ast_d    assist 0   0   NMOS45 W=100n L=45n
+Mp_nb2 ast_d2   ast_d  vdd vdd PMOS45 W=200n L=45n
+Mn_nb2 ast_d2   ast_d  0   0   NMOS45 W=100n L=45n
+Mp_nb3 assist_b ast_d2 vdd vdd PMOS45 W=600n L=45n
+Mn_nb3 assist_b ast_d2 0   0   NMOS45 W=300n L=45n
+Cnbl assist_b bll 120f
+
+* =========================================================================
+* 4) CONTROL SIGNALS (RO settles 0-5ns, Write pulse at 6-14ns)
+* =========================================================================
+Vwl wl 0 PWL(0n 0 6.0n 0 6.2n 0.65 14.0n 0.65 14.2n 0 18n 0)
+Vbll_drv bll_drv_in 0 DC 0.0
+Vblr_drv blr_drv_in 0 DC 1.0
+
+.ic V(ro1)=0.0 V(q)=1.0 V(qb)=0.0 V(bll)=0.0 V(blr)=1.0
+
+* =========================================================================
+* 5) 45nm CORNER MODELS (0=FF, 1=TT, 2=SF, 3=SS)
+* =========================================================================
+.model NMOS45 NMOS (LEVEL=1 VTO=0.28 KP=280u LAMBDA=0.06)
+.model PMOS45 PMOS (LEVEL=1 VTO=-0.28 KP=120u LAMBDA=0.06)
+
+.model NMOS_PVT NMOS (LEVEL=1
++ VTO={if(CORNER==0, 0.20, if(CORNER==1, 0.28, 0.36))}
++ KP={if(CORNER==0, 360u, if(CORNER==1, 280u, 180u))}
++ LAMBDA=0.06)
+
+.model PMOS_PVT PMOS (LEVEL=1
++ VTO={if(CORNER==0, -0.20, if(CORNER==1, -0.28, if(CORNER==2, -0.20, -0.36)))}
++ KP={if(CORNER==0, 160u, if(CORNER==1, 120u, if(CORNER==2, 190u, 75u)))}
++ LAMBDA=0.06)
+
+.tran 0 18n 0 10p
+
+* =========================================================================
+* 6) AUTOMATIC MEASUREMENTS (Press Ctrl+L after Run!)
+* =========================================================================
+.meas TRAN t_ro_5cyc  TRIG V(ro1) VAL=0.5 RISE=2 TARG V(ro1) VAL=0.5 RISE=7
+.meas TRAN ro_freq_hz PARAM 5/t_ro_5cyc
+.meas TRAN v_freq_det FIND V(v_freq) AT=5.5n
+.meas TRAN pvt_slow   FIND V(pvt_slow_out) AT=5.5n
+.meas TRAN assist_pk  MAX V(assist) FROM 6n TO 14n
+.meas TRAN q_final    FIND V(q) AT=16n
+.meas TRAN pwr_write  AVG (-V(vdd)*I(Vdd)) FROM 6n TO 14n
+
+.backanno
+.end

@@ -1,0 +1,60 @@
+* 6T SRAM Bitcell - GPDK 45nm-Style Testbench (Write 1, Hold, Read, Write 0, Hold)
+* Open this file directly in LTspice (File > Open) and click Run!
+
+* --- Power Supply (45nm nominal VDD = 1.0V) ---
+Vdd vdd 0 DC 1.0
+
+* --- 6T SRAM Bitcell (Q = left storage node, QB = right storage node) ---
+* Pull-Up PMOS (W=90n, L=45n -> Pull-Up Ratio PR = 0.67)
+M4 q  qb vdd vdd PMOS45 W=90n  L=45n
+M2 qb q  vdd vdd PMOS45 W=90n  L=45n
+
+* Pull-Down NMOS (W=225n, L=45n -> Cell Ratio CR = 1.67)
+M3 q  qb 0   0   NMOS45 W=225n L=45n
+M1 qb q  0   0   NMOS45 W=225n L=45n
+
+* Access NMOS (W=135n, L=45n)
+M5 bll wl q  0   NMOS45 W=135n L=45n
+M6 blr wl qb 0   NMOS45 W=135n L=45n
+
+* --- Bitline Parasitic Capacitances ---
+Cbll bll 0 50f
+Cblr blr 0 50f
+
+* --- Word Line (WL): Pulses high for Write1 (2-6n), Read (10-14n), Write0 (16-20n) ---
+Vwl wl 0 PWL(
++ 0n    0
++ 1.9n  0   2.0n  1.0   5.9n  1.0   6.0n  0
++ 9.9n  0   10.0n 1.0   13.9n 1.0   14.0n 0
++ 15.9n 0   16.0n 1.0   19.9n 1.0   20.0n 0
++ 25n   0)
+
+* --- Write Drivers & Pre-charge Control via Transmission/Switch Resistors ---
+* Pre-charge / Write-Drive enable: high during Write1 & Write0, pre-charge before Read
+* Simple PWL drivers with series 500-ohm resistance during Read so BLR can discharge slightly
+Rdrv_l bll bll_drv 2k
+Rdrv_r blr blr_drv 2k
+
+Vbll bll_drv 0 PWL(
++ 0n    1.0
++ 6.0n  1.0
++ 14.0n 1.0
++ 15.5n 0.0   20.5n 0.0
++ 21.0n 1.0   25n   1.0)
+
+Vblr blr_drv 0 PWL(
++ 0n    0.0   6.0n  0.0
++ 6.5n  1.0   14.0n 1.0
++ 15.5n 1.0   25n   1.0)
+
+* --- Initial Condition to break metastability at t=0 ---
+.ic V(q)=0 V(qb)=1.0
+
+* --- GPDK 45nm-Style Viable MOSFET Models ---
+.model NMOS45 NMOS (LEVEL=1 VTO=0.28 KP=280u GAMMA=0.35 PHI=0.6 LAMBDA=0.06)
+.model PMOS45 PMOS (LEVEL=1 VTO=-0.28 KP=120u GAMMA=0.35 PHI=0.6 LAMBDA=0.06)
+
+* --- Transient Simulation (25 ns) ---
+.tran 0 25n 0 10p
+.backanno
+.end

@@ -1,0 +1,89 @@
+* 45nm-Style SIMSA Monte Carlo: Normal SA vs. SIMSA (100 Runs)
+* Open in LTspice (File > Open > All Files), click Run, then press Ctrl+L!
+* Applies random Gaussian Vth mismatch (sigma = 25mV) on the SA latch pair
+
+.step param run 1 100 1
+.param sig=0.025
+.param dv_n0=gauss(sig) dv_n1=gauss(sig) dv_p0=gauss(sig) dv_p1=gauss(sig)
+
+Vdd vdd 0 DC 1.0
+Vdr  dr  0 DC 1.00
+Vdrb drb 0 DC 0.94
+
+* =========================================================================
+* 1) CONVENTIONAL SA (NO COMPENSATION)
+* =========================================================================
+MP_pass_lc sdb_c saenpass drb vdd PMOS45 W=200n L=45n
+MP_pass_rc sd_c  saenpass dr  vdd PMOS45 W=200n L=45n
+MP_pre_lc  sdb_c presa    vdd vdd PMOS45 W=180n L=45n
+MP_pre_rc  sd_c  presa    vdd vdd PMOS45 W=180n L=45n
+
+MP0_c sd_c  sdb_c vdd     vdd PMOS_P0 W=180n L=45n
+MP1_c sdb_c sd_c  vdd     vdd PMOS_P1 W=180n L=45n
+MN0_c sd_c  sdb_c ntail_c 0   NMOS_N0 W=180n L=45n
+MN1_c sdb_c sd_c  ntail_c 0   NMOS_N1 W=180n L=45n
+MN_tail_c ntail_c saen 0 0 NMOS45 W=360n L=45n
+
+MP_inv1c qdb_c sdb_c vdd vdd PMOS45 W=180n L=45n
+MN_inv1c qdb_c sdb_c 0   0   NMOS45 W=90n  L=45n
+MP_inv2c qd_norm qdb_c vdd vdd PMOS45 W=180n L=45n
+MN_inv2c qd_norm qdb_c 0   0   NMOS45 W=90n  L=45n
+
+Csd_c  sd_c  0 8f
+Csdb_c sdb_c 0 8f
+
+* =========================================================================
+* 2) SIMSA (WITH ADAPTIVE MODE<2> COMPENSATION ON SD)
+* =========================================================================
+MP_pass_ls sdb_s saenpass drb vdd PMOS45 W=200n L=45n
+MP_pass_rs sd_s  saenpass dr  vdd PMOS45 W=200n L=45n
+MP_pre_ls  sdb_s presa    vdd vdd PMOS45 W=180n L=45n
+MP_pre_rs  sd_s  presa    vdd vdd PMOS45 W=180n L=45n
+
+MP0_s sd_s  sdb_s vdd     vdd PMOS_P0 W=180n L=45n
+MP1_s sdb_s sd_s  vdd     vdd PMOS_P1 W=180n L=45n
+MN0_s sd_s  sdb_s ntail_s 0   NMOS_N0 W=180n L=45n
+MN1_s sdb_s sd_s  ntail_s 0   NMOS_N1 W=180n L=45n
+MN_tail_s ntail_s saen 0 0 NMOS45 W=360n L=45n
+
+MP_inv1s qdb_s sdb_s vdd vdd PMOS45 W=180n L=45n
+MN_inv1s qdb_s sdb_s 0   0   NMOS45 W=90n  L=45n
+MP_inv2s qd_simsa qdb_s vdd vdd PMOS45 W=180n L=45n
+MN_inv2s qd_simsa qdb_s 0   0   NMOS45 W=90n  L=45n
+
+* Adaptive compensation branch (engages when N1 is stronger than N0)
+MP_pctrl sd_s pctrl vdd  vdd PMOS45 W=120n L=45n
+MN_nctrl sd_s nctrl nnet 0   NMOS45 W=150n L=45n
+MN_mode2 nnet mode2 0    0   NMOS45_LVT W=220n L=45n
+
+Csd_s  sd_s  0 8f
+Csdb_s sdb_s 0 8f
+
+* =========================================================================
+* 3) CONTROL SIGNALS
+* =========================================================================
+Vpresa presa    0 PWL(0n 0 1.4n 0 1.5n 1.0 10n 1.0)
+Vpass  saenpass 0 PWL(0n 1.0 1.5n 1.0 1.6n 0 3.5n 0 3.6n 1.0 10n 1.0)
+Vsaen  saen     0 PWL(0n 0 3.7n 0 3.8n 1.0 9.0n 1.0 9.1n 0 10n 0)
+Vpctrl pctrl    0 PWL(0n 1.0 3.7n 1.0 3.8n 0 4.3n 0 4.4n 1.0 10n 1.0)
+Vnctrl nctrl    0 PWL(0n 0 3.7n 0 3.8n 1.0 4.3n 1.0 4.4n 0 10n 0)
+Vmode2 mode2    0 DC {if(dv_n1 < dv_n0, 1.0, 0.0)}
+
+* =========================================================================
+* 4) MONTE CARLO MOSFET MODELS
+* =========================================================================
+.model NMOS45     NMOS (LEVEL=1 VTO=0.28 KP=280u LAMBDA=0.06)
+.model NMOS45_LVT NMOS (LEVEL=1 VTO=0.20 KP=340u LAMBDA=0.06)
+.model PMOS45     PMOS (LEVEL=1 VTO=-0.28 KP=120u LAMBDA=0.06)
+.model NMOS_N0    NMOS (LEVEL=1 VTO={0.28+dv_n0} KP=280u LAMBDA=0.06)
+.model NMOS_N1    NMOS (LEVEL=1 VTO={0.28+dv_n1} KP=280u LAMBDA=0.06)
+.model PMOS_P0    PMOS (LEVEL=1 VTO={-0.28+dv_p0} KP=120u LAMBDA=0.06)
+.model PMOS_P1    PMOS (LEVEL=1 VTO={-0.28+dv_p1} KP=120u LAMBDA=0.06)
+
+.tran 0 10n 0 20p
+
+.meas TRAN qd_norm_final  FIND V(qd_norm)  AT=8n
+.meas TRAN qd_simsa_final FIND V(qd_simsa) AT=8n
+
+.backanno
+.end

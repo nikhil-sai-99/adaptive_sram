@@ -1,0 +1,119 @@
+* 45nm-Style Comparison: Normal 6T vs. Conventional NBL vs. AWAC (SS & SF Corners)
+* Covers Paper Fig. 6, Fig. 7, Table II, and Table III
+* Open in LTspice (File > Open > All Files), click Run, then press Ctrl+L!
+* CORNER=0 -> SS (Slow NMOS, Slow PMOS)
+* CORNER=1 -> SF (Slow NMOS, Fast PMOS - worst case for write)
+
+.param CORNER=0
+.step param CORNER list 0 1
+
+Vdd_norm vdd_n 0 DC 1.0
+Vdd_nbl  vdd_b 0 DC 1.0
+Vdd_awac vdd_a 0 DC 1.0
+
+* =========================================================================
+* 1) NORMAL 6T CELL (NO ASSIST)
+* =========================================================================
+M4_n q_norm  qb_norm vdd_n vdd_n PMOS_CELL W=120n L=45n
+M2_n qb_norm q_norm  vdd_n vdd_n PMOS_CELL W=120n L=45n
+M3_n q_norm  qb_norm 0     0     NMOS_CELL W=225n L=45n
+M1_n qb_norm q_norm  0     0     NMOS_CELL W=225n L=45n
+M5_n bll_n   wl      q_norm  0   NMOS_CELL W=110n L=45n
+M6_n blr_n   wl      qb_norm 0   NMOS_CELL W=110n L=45n
+
+Cbll_n bll_n 0 50f
+Cblr_n blr_n 0 50f
+Rdrv_ln bll_n bll_drv_in 200
+Rdrv_rn blr_n blr_drv_in 40k
+
+* =========================================================================
+* 2) CONVENTIONAL NBL 6T CELL (ALWAYS-ON NEGATIVE BITLINE)
+* =========================================================================
+M4_b q_nbl  qb_nbl vdd_b vdd_b PMOS_CELL W=120n L=45n
+M2_b qb_nbl q_nbl  vdd_b vdd_b PMOS_CELL W=120n L=45n
+M3_b q_nbl  qb_nbl 0     0     NMOS_CELL W=225n L=45n
+M1_b qb_nbl q_nbl  0     0     NMOS_CELL W=225n L=45n
+M5_b bll_b  wl     q_nbl 0     NMOS_CELL W=110n L=45n
+M6_b blr_b  wl     qb_nbl 0    NMOS_CELL W=110n L=45n
+
+Cbll_b bll_b 0 50f
+Cblr_b blr_b 0 50f
+
+* Always-on NBL driver isolates BLL at t=3.0n and couples -0.45V via Cnbl_b
+Mwd_b   bll_b nbl_en bll_drv_in 0 NMOS45 W=500n L=45n
+Rdrv_rb blr_b blr_drv_in 40k
+Cnbl_b  nbl_pulse bll_b 120f
+
+* =========================================================================
+* 3) PROPOSED AWAC 6T CELL (SELECTIVE ADAPTIVE WRITE-ASSIST)
+* =========================================================================
+M4_a q_awac  qb_awac vdd_a vdd_a PMOS_CELL W=120n L=45n
+M2_a qb_awac q_awac  vdd_a vdd_a PMOS_CELL W=120n L=45n
+M3_a q_awac  qb_awac 0     0     NMOS_CELL W=225n L=45n
+M1_a qb_awac q_awac  0     0     NMOS_CELL W=225n L=45n
+M5_a bll_a   wl      q_awac  0   NMOS_CELL W=110n L=45n
+M6_a blr_a   wl      qb_awac 0   NMOS_CELL W=110n L=45n
+
+Cbll_a bll_a 0 50f
+Cblr_a blr_a 0 50f
+
+Mwd_a   bll_a drv_en bll_drv_in 0 NMOS45 W=500n L=45n
+Rdrv_ra blr_a blr_drv_in 40k
+
+* Write-Failure Detector
+Mp_det1 det_n blr_a vdd_a vdd_a PMOS45 W=800n L=45n
+Mn_det1 det_n blr_a 0     0     NMOS45 W=45n  L=45n
+Mp_and1 ast_b wl    vdd_a vdd_a PMOS45 W=180n L=45n
+Mp_and2 ast_b det_n vdd_a vdd_a PMOS45 W=180n L=45n
+Mn_and1 ast_b wl    n_mid 0     NMOS45 W=220n L=45n
+Mn_and2 n_mid det_n 0     0     NMOS45 W=220n L=45n
+Mp_buf  assist ast_b vdd_a vdd_a PMOS45 W=400n L=45n
+Mn_buf  assist ast_b 0     0     NMOS45 W=200n L=45n
+Mp_den  drv_en assist vdd_a vdd_a PMOS45 W=200n L=45n
+Mn_den  drv_en assist 0     0     NMOS45 W=100n L=45n
+
+* NBL Generator
+Mp_nb1 ast_d    assist vdd_a vdd_a PMOS45 W=200n L=45n
+Mn_nb1 ast_d    assist 0     0     NMOS45 W=100n L=45n
+Mp_nb2 ast_d2   ast_d  vdd_a vdd_a PMOS45 W=200n L=45n
+Mn_nb2 ast_d2   ast_d  0     0     NMOS45 W=100n L=45n
+Mp_nb3 assist_b ast_d2 vdd_a vdd_a PMOS45 W=600n L=45n
+Mn_nb3 assist_b ast_d2 0     0     NMOS45 W=300n L=45n
+Cnbl_a assist_b bll_a 120f
+
+* =========================================================================
+* 4) CONTROL SIGNALS (Weak WL = 0.65V)
+* =========================================================================
+Vwl       wl        0 PWL(0n 0 2.0n 0 2.2n 0.65 10.0n 0.65 10.2n 0 15n 0)
+Vnbl_en   nbl_en    0 PWL(0n 1.0 2.9n 1.0 3.0n 0 10.5n 0 10.6n 1.0 15n 1.0)
+Vnbl_pls  nbl_pulse 0 PWL(0n 1.0 3.1n 1.0 3.2n 0 10.4n 0 10.5n 1.0 15n 1.0)
+Vbll_drv  bll_drv_in 0 DC 0.0
+Vblr_drv  blr_drv_in 0 DC 1.0
+
+.ic V(q_norm)=1.0 V(qb_norm)=0.0 V(q_nbl)=1.0 V(qb_nbl)=0.0 V(q_awac)=1.0 V(qb_awac)=0.0
+.ic V(bll_b)=0.0 V(blr_b)=1.0 V(bll_a)=0.0 V(blr_a)=1.0
+
+* =========================================================================
+* 5) 45nm-STYLE CORNER MODELS (SS vs. SF)
+* =========================================================================
+.model NMOS45    NMOS (LEVEL=1 VTO=0.28 KP=280u LAMBDA=0.06)
+.model PMOS45    PMOS (LEVEL=1 VTO=-0.28 KP=120u LAMBDA=0.06)
+.model NMOS_CELL NMOS (LEVEL=1 VTO=0.36 KP=180u LAMBDA=0.06)
+.model PMOS_CELL PMOS (LEVEL=1 VTO={if(CORNER==0,-0.36,-0.20)} KP={if(CORNER==0,75u,190u)} LAMBDA=0.06)
+
+.tran 0 15n 0 10p
+
+* =========================================================================
+* 6) AUTOMATIC MEASUREMENTS (Press Ctrl+L after Run!)
+* =========================================================================
+.meas TRAN q_norm_end FIND V(q_norm) AT=12n
+.meas TRAN q_nbl_end  FIND V(q_nbl)  AT=12n
+.meas TRAN q_awac_end FIND V(q_awac) AT=12n
+.meas TRAN delay_nbl  TRIG V(wl) VAL=0.32 RISE=1 TARG V(q_nbl)  VAL=0.5 FALL=1
+.meas TRAN delay_awac TRIG V(wl) VAL=0.32 RISE=1 TARG V(q_awac) VAL=0.5 FALL=1
+.meas TRAN pwr_norm   AVG (-V(vdd_n)*I(Vdd_norm)) FROM 2n TO 10n
+.meas TRAN pwr_nbl    AVG (-V(vdd_b)*I(Vdd_nbl))  FROM 2n TO 10n
+.meas TRAN pwr_awac   AVG (-V(vdd_a)*I(Vdd_awac)) FROM 2n TO 10n
+
+.backanno
+.end

@@ -1,0 +1,98 @@
+* 45nm-Style SIMSA (Adaptive Offset Compensation Sense Amplifier - Fig. 8b)
+* Open in LTspice (File > Open > All Files), click Run, then press Ctrl+L!
+* Sweeps Compensation Mode:
+*   MODE=0 -> No compensation (SA flips WRONG due to 35mV Vth mismatch)
+*   MODE=1 -> Moderate compensation (HVTPCH)
+*   MODE=2 -> Strong compensation (NVTPCH -> SA resolves cleanly!)
+
+.param MODE=0
+.step param MODE list 0 1 2
+
+Vdd vdd 0 DC 1.0
+
+* =========================================================================
+* 1) DIFFERENTIAL BITLINE INPUTS (DR = 1.0V, DRB = 0.94V -> 60mV read diff)
+* =========================================================================
+Vdr  dr  0 DC 1.00
+Vdrb drb 0 DC 0.94
+
+* Pass transistors (SAENPASS = 0V transfers DR/DRB to SD/SDB before SAEN)
+MP_pass_l sdb saenpass drb vdd PMOS45 W=200n L=45n
+MP_pass_r sd  saenpass dr  vdd PMOS45 W=200n L=45n
+
+* Pre-charge / Equalize on SD and SDB
+MP_pre_l sdb presa vdd vdd PMOS45 W=180n L=45n
+MP_pre_r sd  presa vdd vdd PMOS45 W=180n L=45n
+
+* =========================================================================
+* 2) VOLTAGE-LATCHED SENSE AMPLIFIER CORE (with 35mV intentional mismatch)
+* =========================================================================
+MP0 sd  sdb vdd   vdd PMOS45 W=180n L=45n
+MP1 sdb sd  vdd   vdd PMOS45 W=180n L=45n
+MN0 sd  sdb ntail 0   NMOS45 W=180n L=45n
+MN1 sdb sd  ntail 0   NMOS45_MISMATCH W=180n L=45n
+
+* Tail enable transistor
+MN_tail ntail saen 0 0 NMOS45 W=360n L=45n
+
+* Output Buffer (QD = amplified output)
+MP_inv1 qdb sdb vdd vdd PMOS45 W=180n L=45n
+MN_inv1 qdb sdb 0   0   NMOS45 W=90n  L=45n
+MP_inv2 qd  qdb vdd vdd PMOS45 W=180n L=45n
+MN_inv2 qd  qdb 0   0   NMOS45 W=90n  L=45n
+
+* =========================================================================
+* 3) SIMSA ADAPTIVE OFFSET COMPENSATION BRANCH (on SD side)
+* =========================================================================
+* PCTRL / NCTRL regulate discharge path from SD to NNET
+MP_pctrl sd   pctrl vdd  vdd PMOS45 W=120n L=45n
+MN_nctrl sd   nctrl nnet 0   NMOS45 W=150n L=45n
+
+* Mode<1> (HVTPCH) & Mode<2> (NVTPCH) compensation transistors
+MN_mode1 nnet mode1 0 0 NMOS45_HVT W=120n L=45n
+MN_mode2 nnet mode2 0 0 NMOS45_LVT W=220n L=45n
+
+* Parasitic node capacitances
+Csd  sd  0 8f
+Csdb sdb 0 8f
+
+* =========================================================================
+* 4) CONTROL SIGNALS
+* =========================================================================
+* Pre-charge low (0-1.5n), then release
+Vpresa presa 0 PWL(0n 0 1.4n 0 1.5n 1.0 10n 1.0)
+
+* Pass gate low (1.6-3.5n) to sample DR/DRB onto SD/SDB
+Vpass saenpass 0 PWL(0n 1.0 1.5n 1.0 1.6n 0 3.5n 0 3.6n 1.0 10n 1.0)
+
+* SA Enable high at 3.8n
+Vsaen saen 0 PWL(0n 0 3.7n 0 3.8n 1.0 9.0n 1.0 9.1n 0 10n 0)
+
+* Compensation control pulses active right at SAEN (3.8n-4.3n)
+Vpctrl pctrl 0 PWL(0n 1.0 3.7n 1.0 3.8n 0 4.3n 0 4.4n 1.0 10n 1.0)
+Vnctrl nctrl 0 PWL(0n 0 3.7n 0 3.8n 1.0 4.3n 1.0 4.4n 0 10n 0)
+
+* Mode selection based on stepped MODE parameter
+Vmode1 mode1 0 DC {if(MODE==1, 1.0, 0.0)}
+Vmode2 mode2 0 DC {if(MODE==2, 1.0, 0.0)}
+
+* =========================================================================
+* 5) 45nm-STYLE MOSFET MODELS (Nominal + Mismatch + HVT/LVT)
+* =========================================================================
+.model NMOS45          NMOS (LEVEL=1 VTO=0.28 KP=280u LAMBDA=0.06)
+.model NMOS45_MISMATCH NMOS (LEVEL=1 VTO=0.245 KP=310u LAMBDA=0.06)
+.model NMOS45_HVT      NMOS (LEVEL=1 VTO=0.40 KP=200u LAMBDA=0.06)
+.model NMOS45_LVT      NMOS (LEVEL=1 VTO=0.20 KP=340u LAMBDA=0.06)
+.model PMOS45          PMOS (LEVEL=1 VTO=-0.28 KP=120u LAMBDA=0.06)
+
+.tran 0 10n 0 10p
+
+* =========================================================================
+* 6) AUTOMATIC MEASUREMENTS (Press Ctrl+L after Run to view!)
+* =========================================================================
+.meas TRAN qd_final      FIND V(qd) AT=8n
+.meas TRAN t_sa_decision TRIG V(saen) VAL=0.5 RISE=1 TARG V(qd) VAL=0.5 FALL=1
+.meas TRAN pwr_sa_avg    AVG (-V(vdd)*I(Vdd)) FROM 3.5n TO 8.0n
+
+.backanno
+.end

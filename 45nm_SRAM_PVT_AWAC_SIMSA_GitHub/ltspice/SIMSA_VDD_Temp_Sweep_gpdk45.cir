@@ -1,0 +1,86 @@
+* 45nm-Style SIMSA vs. Normal SA across VDD (0.7V-1.0V) and Temp (-40C, 25C, 125C)
+* Covers Paper Fig. 10 & Fig. 13/14 (Low-Voltage Operating Window)
+* Open in LTspice (File > Open > All Files), click Run, then press Ctrl+L!
+
+.param VDD=1.0
+.step param VDD list 0.7 0.85 1.0
+.step temp list -40 25 125
+
+Vdd vdd 0 DC {VDD}
+Vdr  dr  0 DC {VDD}
+Vdrb drb 0 DC {VDD-0.06}
+
+* =========================================================================
+* 1) CONVENTIONAL SA (NO COMPENSATION, 35mV MISMATCH)
+* =========================================================================
+MP_pass_lc sdb_c saenpass drb vdd PMOS45 W=200n L=45n
+MP_pass_rc sd_c  saenpass dr  vdd PMOS45 W=200n L=45n
+MP_pre_lc  sdb_c presa    vdd vdd PMOS45 W=180n L=45n
+MP_pre_rc  sd_c  presa    vdd vdd PMOS45 W=180n L=45n
+
+MP0_c sd_c  sdb_c vdd     vdd PMOS45 W=180n L=45n
+MP1_c sdb_c sd_c  vdd     vdd PMOS45 W=180n L=45n
+MN0_c sd_c  sdb_c ntail_c 0   NMOS45 W=180n L=45n
+MN1_c sdb_c sd_c  ntail_c 0   NMOS45_MISMATCH W=180n L=45n
+MN_tail_c ntail_c saen 0 0 NMOS45 W=360n L=45n
+
+MP_inv1c qdb_c   sdb_c vdd vdd PMOS45 W=180n L=45n
+MN_inv1c qdb_c   sdb_c 0   0   NMOS45 W=90n  L=45n
+MP_inv2c qd_norm qdb_c vdd vdd PMOS45 W=180n L=45n
+MN_inv2c qd_norm qdb_c 0   0   NMOS45 W=90n  L=45n
+
+Csd_c  sd_c  0 8f
+Csdb_c sdb_c 0 8f
+
+* =========================================================================
+* 2) SIMSA (WITH MODE<2> ADAPTIVE COMPENSATION)
+* =========================================================================
+MP_pass_ls sdb_s saenpass drb vdd PMOS45 W=200n L=45n
+MP_pass_rs sd_s  saenpass dr  vdd PMOS45 W=200n L=45n
+MP_pre_ls  sdb_s presa    vdd vdd PMOS45 W=180n L=45n
+MP_pre_rs  sd_s  presa    vdd vdd PMOS45 W=180n L=45n
+
+MP0_s sd_s  sdb_s vdd     vdd PMOS45 W=180n L=45n
+MP1_s sdb_s sd_s  vdd     vdd PMOS45 W=180n L=45n
+MN0_s sd_s  sdb_s ntail_s 0   NMOS45 W=180n L=45n
+MN1_s sdb_s sd_s  ntail_s 0   NMOS45_MISMATCH W=180n L=45n
+MN_tail_s ntail_s saen 0 0 NMOS45 W=360n L=45n
+
+MP_inv1s qdb_s    sdb_s vdd vdd PMOS45 W=180n L=45n
+MN_inv1s qdb_s    sdb_s 0   0   NMOS45 W=90n  L=45n
+MP_inv2s qd_simsa qdb_s vdd vdd PMOS45 W=180n L=45n
+MN_inv2s qd_simsa qdb_s 0   0   NMOS45 W=90n  L=45n
+
+MP_pctrl sd_s pctrl vdd  vdd PMOS45 W=120n L=45n
+MN_nctrl sd_s nctrl nnet 0   NMOS45 W=150n L=45n
+MN_mode2 nnet mode2 0    0   NMOS45_LVT W=220n L=45n
+
+Csd_s  sd_s  0 8f
+Csdb_s sdb_s 0 8f
+
+* =========================================================================
+* 3) SCALED CONTROL SIGNALS
+* =========================================================================
+Vpresa presa    0 PWL(0n 0 1.4n 0 1.5n {VDD} 10n {VDD})
+Vpass  saenpass 0 PWL(0n {VDD} 1.5n {VDD} 1.6n 0 3.5n 0 3.6n {VDD} 10n {VDD})
+Vsaen  saen     0 PWL(0n 0 3.7n 0 3.8n {VDD} 9.0n {VDD} 9.1n 0 10n 0)
+Vpctrl pctrl    0 PWL(0n {VDD} 3.7n {VDD} 3.8n 0 4.3n 0 4.4n {VDD} 10n {VDD})
+Vnctrl nctrl    0 PWL(0n 0 3.7n 0 3.8n {VDD} 4.3n {VDD} 4.4n 0 10n 0)
+Vmode2 mode2    0 DC {VDD}
+
+* =========================================================================
+* 4) 45nm-STYLE MOSFET MODELS
+* =========================================================================
+.model NMOS45          NMOS (LEVEL=1 VTO=0.28  KP=280u LAMBDA=0.06)
+.model NMOS45_MISMATCH NMOS (LEVEL=1 VTO=0.245 KP=310u LAMBDA=0.06)
+.model NMOS45_LVT      NMOS (LEVEL=1 VTO=0.20  KP=340u LAMBDA=0.06)
+.model PMOS45          PMOS (LEVEL=1 VTO=-0.28 KP=120u LAMBDA=0.06)
+
+.tran 0 10n 0 10p
+
+.meas TRAN qd_norm_v  FIND V(qd_norm)  AT=8n
+.meas TRAN qd_simsa_v FIND V(qd_simsa) AT=8n
+.meas TRAN pwr_total  AVG (-V(vdd)*I(Vdd)) FROM 3.5n TO 8.0n
+
+.backanno
+.end
